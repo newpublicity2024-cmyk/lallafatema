@@ -1,0 +1,351 @@
+/*
+ * The admin on phones and tablets.
+ *
+ * Loaded LAST by custom.scss (meta.load-css), so on equal specificity these rules win over
+ * the desktop theme above them. Every rule sits inside a max-width query: at 1025 px and wider
+ * nothing here applies, and the desktop admin is pixel-identical to before (proven on 12
+ * screenshots at 1600 and 1280 px). tests/e2e/admin-mobile.e2e.spec.ts holds one test per
+ * defect fixed here; each failed before this file existed.
+ *
+ * Why this is needed at all: Payload 3.85's small-screen layer is written for left-to-right
+ * pages and assumes nothing remembered on a desktop follows the user to a phone. Lalla
+ * Fatema's admin is Arabic, right-to-left, and journalists switch between PC and phone. The
+ * measured failures, on a 390 px iPhone-class screen:
+ *
+ *   - live preview — remembered PER USER, so a toggle on the PC reaches the phone — gave the
+ *     preview `width: 100%` and crushed the form column, its flex sibling, to 0 px: no field
+ *     on screen at all;
+ *   - the open menu was a 100vw grid column that shoved the page sideways (644 px wide);
+ *   - list tables, the tabs strip, the header and the status strip ran off the left edge;
+ *   - 14 px inputs, so iPhone Safari zoomed into every field that was tapped.
+ *
+ * Payload ships its CSS inside `@layer payload-default`, so these unlayered rules win without
+ * specificity games; the few `!important`s below override inline styles set by JavaScript.
+ */
+
+/* Phones: Payload's own mobile breakpoint (gutters drop to 16 px, the nav goes 100vw). */
+$phone: 768px;
+/* Phones + portrait tablets: where Payload starts stacking the edit view. */
+$tablet: 1024px;
+
+/* ════════════════════════════════════════════════════════════════════════════
+ * 1. LIVE PREVIEW — the fields first, the preview underneath (≤1024 px)
+ *
+ * Side by side needs a desktop. Below 1024 px Payload widens the preview to 100% while the
+ * form keeps its 40% flex share, so the form gets nothing. Stack them instead: the whole form
+ * at full width, then the preview at a phone-like height. Turning preview on or off, the
+ * pop-out button and the breakpoint menu keep working as before.
+ * ════════════════════════════════════════════════════════════════════════════ */
+@media (max-width: $tablet) {
+  .collection-edit__main-wrapper {
+    flex-direction: column;
+  }
+  .collection-edit__main,
+  .collection-edit__main--is-live-previewing {
+    width: 100%;
+  }
+  .live-preview-window {
+    position: relative;
+    top: auto;
+    width: 100%;
+    height: min(85vh, 900px);
+    border-top: 1px solid var(--lf-line);
+  }
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+ * 2. MENU — a full-screen sheet over the page, not a column beside it (≤768 px)
+ *
+ * Payload lays the shell out as a grid whose first column is the nav, and on phones sets
+ * that column to 100vw — so opening the menu pushed the page off the screen. Here the shell
+ * is a plain block, and the nav becomes a fixed sheet above everything (its own X button
+ * closes it; choosing an item closes it too). While closed it is also `visibility: hidden`,
+ * on top of Payload's `inert`, so the invisible sheet can never swallow a tap.
+ * ════════════════════════════════════════════════════════════════════════════ */
+@media (max-width: $phone) {
+  .template-default {
+    display: block;
+  }
+  /* Keep the page's own z-indexes inside the page. Payload's scroll fades use z-index 1111,
+     which otherwise escaped and painted a gradient square over the open menu. Drawers and
+     modals are portalled to <body>, outside this, so they still sit on top. */
+  .template-default__wrap {
+    isolation: isolate;
+  }
+  .template-default .nav {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: calc(var(--z-modal) + 1); /* above the (isolated) page and its header */
+    border: 0;
+    visibility: hidden;
+    transition:
+      opacity var(--nav-trans-time) ease-in-out,
+      visibility 0s linear var(--nav-trans-time);
+  }
+  .template-default .nav.nav--nav-open {
+    visibility: visible;
+    transition:
+      opacity var(--nav-trans-time) ease-in-out,
+      visibility 0s;
+  }
+  .template-default .nav .nav__scroll {
+    height: 100%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  /* Nothing scrolls behind the open sheet. */
+  html:has(.nav--nav-open) {
+    overflow: hidden;
+  }
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+ * 3. HEADER — the title gives way, the avatar stays; 40 px tap targets (≤768 px)
+ *
+ * The breadcrumb refused to shrink (flex items default to `min-width: auto`) and the actions
+ * carry an LTR-only `margin-right`, so a long article title pushed the avatar off the left
+ * edge. The title now truncates with an ellipsis instead.
+ * ════════════════════════════════════════════════════════════════════════════ */
+@media (max-width: $phone) {
+  .app-header__wrapper,
+  .app-header__controls-wrapper,
+  .app-header__step-nav-wrapper,
+  .app-header .step-nav {
+    min-width: 0;
+  }
+  .app-header__step-nav-wrapper {
+    flex: 1 1 auto;
+    overflow: hidden;
+  }
+  .app-header .step-nav .step-nav__last {
+    min-width: 0;
+    flex: 0 1 auto;
+    text-overflow: ellipsis;
+  }
+  .app-header__actions-wrapper {
+    margin: 0;
+  }
+  .app-header__account {
+    flex: none;
+  }
+  .app-header__mobile-nav-toggler,
+  .app-header__account {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 40px;
+    min-height: 40px;
+  }
+  /* The theme rings both `.nav-toggler` and the `.hamburger` inside it; at 40 px the two
+     no longer coincide, so only the button keeps its ring. */
+  .app-header__mobile-nav-toggler .hamburger,
+  .app-header__mobile-nav-toggler .hamburger:hover {
+    box-shadow: none;
+    background: transparent;
+  }
+  /* A 32 px tap target around the 20 px monogram: the icon fills its box (inline
+     `width: 100%`), so the extra room is padding, not a bigger icon. */
+  .app-header .step-nav .step-nav__home {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    padding: 6px;
+    flex: none;
+  }
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+ * 4. STATUS STRIP — status / last modified / created, all readable (≤768 px)
+ *
+ * Payload makes this a one-line strip with a hidden scrollbar, so on a phone "created" sat
+ * off the left edge with nothing hinting it was there. It now wraps — but the band must stay
+ * exactly 56 px: the bar is sticky at `top: -56px`, so that band scrolls away and the publish
+ * row pins to the very top. Left to grow (two 20 px lines + padding = 72 px) it pinned 16 px
+ * low under a blank strip. So the height is fixed and lines are 18 px: two lines need 36,
+ * and even three (a narrow phone) fit in 54.
+ * ════════════════════════════════════════════════════════════════════════════ */
+@media (max-width: $phone) {
+  .doc-controls__content {
+    overflow: visible;
+    height: 56px;
+    padding-block: 0;
+    align-items: center;
+  }
+  .doc-controls__meta {
+    flex-wrap: wrap;
+    align-content: center;
+    gap: 0 0.85rem;
+    font-size: 0.93rem;
+  }
+  .doc-controls__meta .doc-controls__value,
+  .doc-controls__meta .status__label,
+  .doc-controls__meta .status__value {
+    line-height: 18px;
+  }
+  .doc-controls__meta:after {
+    display: none; /* Payload's LTR scroll fade: nothing scrolls any more */
+  }
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+ * 5. TABS FIELD — every tab visible, as wrapping pills (≤768 px)
+ *
+ * A single scrolling row hid half of Site Settings' six tabs with no hint that more existed.
+ * Wrapped pills show them all and stay easy to hit with a thumb.
+ * ════════════════════════════════════════════════════════════════════════════ */
+@media (max-width: $phone) {
+  .tabs-field__tabs-wrap {
+    overflow: visible;
+  }
+  .tabs-field__tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    min-width: 0;
+    padding: 0.25rem var(--gutter-h) 0.75rem;
+    border-bottom: 1px solid var(--lf-line);
+  }
+  .tabs-field__tabs:before,
+  .tabs-field__tabs:after {
+    display: none; /* gutter spacers for the old scrolling row */
+  }
+  .tabs-field .tabs-field__tab-button {
+    margin: 0;
+    padding: 0.45rem 0.95rem;
+    min-height: 40px;
+    align-items: center;
+    border: 1px solid var(--lf-line-strong);
+    border-radius: 999px;
+    background: var(--lf-surface);
+    color: var(--lf-ink-2);
+    opacity: 1;
+    font-size: 0.95rem;
+    white-space: nowrap;
+  }
+  .tabs-field .tabs-field__tab-button:after {
+    display: none; /* the desktop underline */
+  }
+  .tabs-field .tabs-field__tab-button--active {
+    background: var(--lf-brand-soft);
+    border-color: var(--lf-brand);
+    color: var(--lf-brand);
+    font-weight: 700;
+  }
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+ * 6. LISTS — the table scrolls inside its card, the page never does (≤1024 px)
+ *
+ * Payload's small-screen rule makes the table full-bleed with an LTR trick (`left: -gutter`
+ * plus a `padding-left` the theme's card padding replaces), which in RTL shoved the card
+ * 32 px off the left edge and made the whole page wider than the phone. Here the card keeps
+ * to the gutters and the extra columns scroll sideways inside it.
+ * ════════════════════════════════════════════════════════════════════════════ */
+@media (max-width: $tablet) {
+  .collection-list .table {
+    left: auto;
+    width: 100%;
+    max-width: 100%;
+  }
+  .collection-list .table:after {
+    display: none;
+  }
+  /* The bulk-action bar is fixed to the bottom with no inline anchor, so in RTL its
+     start edge hung 16 px off the screen. Anchor it to both edges. */
+  .collection-list__list-selection {
+    inset-inline: 0;
+    width: auto;
+    padding-inline: var(--gutter-h);
+  }
+  /* With nothing selected Payload still renders the bar — an empty 32 px strip laid over
+     the bottom of every list. Show it only when it has something to offer. */
+  .collection-list__list-selection:not(:has(.list-selection)) {
+    display: none;
+  }
+  /* With rows selected it holds "select all" plus edit / publish / unpublish / delete on one
+     unbreakable line, which pushed unpublish and delete off the screen. Let it wrap. */
+  .collection-list__list-selection .list-selection {
+    flex-wrap: wrap;
+    gap: 0.5rem 0.75rem;
+    margin: 0;
+  }
+  .collection-list__list-selection .list-selection__actions {
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+  .collection-list__list-selection .btn {
+    margin: 0;
+    min-height: 36px;
+  }
+  /* "Columns" picker: a pill with a long nested field name ("تفاصيل الوصفة > …") was wider
+     than the panel. Cap it; its label already ellipsizes. */
+  .pill-selector .pill {
+    max-width: 100%;
+  }
+  .pill-selector .pill__label {
+    min-width: 0;
+  }
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+ * 7. FORM CONTROLS — 16 px text (no zoom-on-tap) and thumb-sized buttons (≤768 px)
+ *
+ * iPhone Safari zooms the page into any text field under 16 px the moment it is tapped, and
+ * leaves it zoomed; at the admin's 14 px root that was every field. React-select styles its
+ * own input inline (`font: inherit`), so its control carries the size.
+ * ════════════════════════════════════════════════════════════════════════════ */
+@media (max-width: $phone) {
+  input:not([type='checkbox']):not([type='radio']):not([type='hidden']):not([type='file']),
+  textarea,
+  select,
+  [contenteditable='true'],
+  .rs__control {
+    font-size: 16px;
+  }
+
+  .upload__createNewToggler,
+  .upload__listToggler {
+    min-height: 40px;
+  }
+  .fixed-toolbar .toolbar-popup__button,
+  .fixed-toolbar .toolbar-popup__dropdown {
+    min-width: 36px;
+    min-height: 36px;
+  }
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+ * 8. DATE PICKER — a bottom sheet instead of a popover (≤768 px)
+ *
+ * The popover opened above the publish-date field and, being taller than the room there,
+ * put its month arrows above the top of the screen. As a sheet pinned to the bottom it is
+ * always fully visible. Floating UI positions the popper with inline styles, hence the
+ * `!important`s.
+ * ════════════════════════════════════════════════════════════════════════════ */
+@media (max-width: $phone) {
+  .react-datepicker-popper {
+    position: fixed !important;
+    inset: auto 0 0 0 !important;
+    transform: none !important;
+    z-index: var(--z-popup);
+    padding: 0.5rem 0.5rem calc(0.5rem + env(safe-area-inset-bottom));
+    background: var(--lf-surface);
+    border-top: 1px solid var(--lf-line);
+    box-shadow: 0 -8px 24px -12px rgba(36, 26, 32, 0.25);
+  }
+  .react-datepicker-popper .react-datepicker {
+    display: flex;
+    justify-content: center;
+    width: 100%;
+    max-height: 75vh;
+    overflow-y: auto;
+  }
+  .react-datepicker-popper .react-datepicker__triangle {
+    display: none;
+  }
+}
