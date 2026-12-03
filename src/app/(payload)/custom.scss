@@ -13,8 +13,10 @@
  * `div.nav__link` (no href), an inactive one an `a.nav__link`. Icons key off
  * those ids so they never drop on the current page.
  *
- * Dashboard widget styles live in `src/styles/admin-dashboard.scss`.
+ * Dashboard widget styles live in `src/styles/admin-dashboard.scss`; phone and tablet
+ * layout lives in `src/styles/admin-mobile.scss`, loaded at the very end of this file.
  */
+@use 'sass:meta';
 @use '../../styles/admin-dashboard';
 
 /* ── Tajawal, self-hosted (public/fonts/tajawal, OFL) — same face as the public
@@ -671,3 +673,8 @@ body {
     width: 100% !important;
   }
 }
+
+/* ════════════════════════════════════════════════════════════════════════════
+ * 9. PHONES & TABLETS — loaded last so it wins over everything above on equal specificity
+ * ════════════════════════════════════════════════════════════════════════════ */
+@include meta.load-css('../../styles/admin-mobile');
