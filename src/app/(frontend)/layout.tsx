@@ -16,7 +16,14 @@ import { GoogleAnalytics } from '@/components/GoogleAnalytics'
 import { JsonLd } from '@/components/JsonLd'
 import { SiteScripts } from '@/components/SiteScripts'
 import { getSiteConfig } from '@/lib/queries'
-import { SITE_URL, ogImageUrl, organizationJsonLd, webSiteJsonLd } from '@/lib/seo'
+import { SOCIAL_IMAGE_HEIGHT, SOCIAL_IMAGE_WIDTH } from '@/lib/image-url'
+import {
+  SITE_URL,
+  ogImageUrl,
+  organizationJsonLd,
+  socialImageUrl,
+  webSiteJsonLd,
+} from '@/lib/seo'
 
 // Subsetted, self-hosted Arabic webfont. next/font handles subsetting,
 // `font-display: swap`, and preloading automatically.
@@ -29,7 +36,7 @@ const arabic = Tajawal({
 
 export async function generateMetadata(): Promise<Metadata> {
   const cfg = await getSiteConfig()
-  const image = ogImageUrl(cfg.defaultOgImage)
+  const image = socialImageUrl(ogImageUrl(cfg.defaultOgImage))
   return {
     metadataBase: new URL(SITE_URL),
     title: {
@@ -47,7 +54,9 @@ export async function generateMetadata(): Promise<Metadata> {
       url: SITE_URL,
       siteName: cfg.name,
       locale: 'ar_AR',
-      images: image ? [{ url: image, width: 1200, height: 630 }] : undefined,
+      images: image
+        ? [{ url: image, width: SOCIAL_IMAGE_WIDTH, height: SOCIAL_IMAGE_HEIGHT }]
+        : undefined,
     },
   }
 }

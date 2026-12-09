@@ -134,16 +134,60 @@ export function hasCanonicalShape(params: URLSearchParams): boolean {
   return keys.length === 3 && keys[0] === 'src' && keys[1] === 'w' && keys[2] === 'q'
 }
 
+function isPassthrough(path: string): boolean {
+  const lower = path.toLowerCase()
+  return PASSTHROUGH_EXTENSIONS.some((ext) => lower.endsWith(ext))
+}
+
 /**
  * `/img?src=…&w=…&q=…` for a media-library image, or null when `src` is not one we resize
  * (external URLs, static assets, SVG/GIF) — callers then use the original URL unchanged.
  */
 export function resizedImageUrl(src: unknown, width: number, quality?: number): string | null {
   const path = mediaFilePath(src)
-  if (!path) return null
-  const lower = path.toLowerCase()
-  if (PASSTHROUGH_EXTENSIONS.some((ext) => lower.endsWith(ext))) return null
+  if (!path || isPassthrough(path)) return null
   return `${RESIZE_ROUTE}?${canonicalQuery(path, snapWidth(width), snapQuality(quality))}`
+}
+
+// ─────────────────────────── Social preview images ───────────────────────────
+
+/**
+ * `/og-image?src=<media path>` — the og:image / twitter:image variant of a media file: exactly
+ * 1200×630 (the size the og:image:width/height tags declare), JPEG, at most ~300 KB.
+ *
+ * WHY. og:image used to be the original upload — measured 2026-12-09, 10 of the 12 newest
+ * articles shared a 0.8–2.8 MB PNG. WhatsApp, the main way stories travel in Morocco, drops the
+ * preview image for files that heavy, and Facebook times out on a cold fetch of one. The old
+ * WordPress site shared a resized ~100 KB copy. JPEG rather than the `/img` WebP because not
+ * every link-preview client renders WebP.
+ */
+export const SOCIAL_IMAGE_ROUTE = '/og-image'
+export const SOCIAL_IMAGE_WIDTH = 1200
+export const SOCIAL_IMAGE_HEIGHT = 630
+
+/** `/og-image?src=…` for a resizable media-library image, or null for anything else. */
+export function socialImagePath(src: unknown): string | null {
+  const path = mediaFilePath(src)
+  if (!path || isPassthrough(path)) return null
+  return `${SOCIAL_IMAGE_ROUTE}?src=${encodeQueryValue(path)}`
+}
+
+/** True when the query is exactly `src` — anything else is redirected to the canonical URL. */
+export function hasCanonicalSocialShape(params: URLSearchParams): boolean {
+  const keys = [...params.keys()]
+  return keys.length === 1 && keys[0] === 'src'
+}
+
+export type SocialImageRequest =
+  | { ok: true; path: string; canonicalQuery: string }
+  | { ok: false; error: string }
+
+/** Validates `/og-image`'s query: only the canonical relative media path is accepted. */
+export function parseSocialImageRequest(params: URLSearchParams): SocialImageRequest {
+  const src = params.get('src')
+  const path = mediaFilePath(src)
+  if (!path || path !== src) return { ok: false, error: 'src must be a /api/media/file/ path' }
+  return { ok: true, path, canonicalQuery: `src=${encodeQueryValue(path)}` }
 }
 
 export type ResizeRequest =
