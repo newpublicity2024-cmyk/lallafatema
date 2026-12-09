@@ -100,9 +100,12 @@ export async function proxy(req: NextRequest) {
   return res
 }
 
-// Skip admin, api, Next internals, and the map route itself (avoids a self-fetch loop).
+// Skip admin, api, Next internals, the map route itself (avoids a self-fetch loop), and the
+// `/img` resize route — every image on a page requests it, and a proxy invocation per image
+// (to look up a redirect that can never match) would be pure cost. Only the exact segment
+// `img` is skipped: `img(?:/|$)` leaves legacy paths that merely start with "img" redirectable.
 // Intentionally does NOT exclude paths with extensions — legacy URLs like /old.html
 // must remain redirectable when the Phase 7 WordPress map lands.
 export const config = {
-  matcher: ['/((?!admin|api|_next|redirects-map).*)'],
+  matcher: ['/((?!admin|api|_next|redirects-map|img(?:/|$)).*)'],
 }

@@ -3,6 +3,7 @@ import { RichText, type JSXConvertersFunction } from '@payloadcms/richtext-lexic
 
 import type { VideoEmbedBlock } from '@/payload-types'
 import { alignmentStyle } from '@/lib/lexical-align'
+import imageLoader from '../../lib/image-loader'
 import { MediaEmbed } from './embeds/MediaEmbed'
 import { VideoFile } from './embeds/VideoFile'
 import { Gallery } from './gallery/Gallery'
@@ -55,6 +56,75 @@ const GALLERY_LAYOUTS: readonly GalleryLayout[] = ['mosaic', 'grid', 'carousel']
  */
 function galleryLayout(value: unknown): GalleryLayout {
   return GALLERY_LAYOUTS.includes(value as GalleryLayout) ? (value as GalleryLayout) : 'mosaic'
+}
+
+/** Widths offered for a photo inside the article body. */
+const BODY_IMAGE_WIDTHS = [384, 640, 828, 1080, 1200, 1920] as const
+/** The article column is at most 1000 px wide (`ArticleView`), the full width below that. */
+const BODY_IMAGE_SIZES = '(max-width: 1000px) 100vw, 1000px'
+/** `src` for the rare browser that ignores `srcset`: big enough for the column. */
+const BODY_IMAGE_FALLBACK_WIDTH = 1080
+
+/** The fields of a populated `upload` node's media document that rendering reads. */
+type StoredUploadDoc = {
+  url?: unknown
+  alt?: unknown
+  mimeType?: unknown
+  width?: unknown
+  height?: unknown
+}
+
+const positive = (value: unknown): number | undefined =>
+  typeof value === 'number' && value > 0 ? value : undefined
+
+/**
+ * A photo placed inside an article body (a rich-text `upload` node), served resized.
+ *
+ * Payload's default converter renders these as `<img src=original>` — eager, no srcset — and
+ * 652 of the 1,574 live posts contain at least one, so a reader paid for every full-size
+ * upload in the body whether or not they scrolled to it. This renders the same `<img>` (same
+ * alt precedence, same width/height attributes, so the same layout and no CLS) with a
+ * `srcset` from the image loader and `loading="lazy"`.
+ *
+ * Returns `undefined` for anything it does not handle — an unpopulated relation, a PDF or
+ * video, a URL the loader does not resize — so the caller falls back to Payload's default
+ * rendering for exactly those cases.
+ */
+export function bodyImage(node: { value?: unknown; fields?: { alt?: unknown } | null }): ReactNode | undefined {
+  const doc = node.value
+  if (!doc || typeof doc !== 'object') return undefined
+  const { url, alt, mimeType, width, height } = doc as StoredUploadDoc
+  if (typeof url !== 'string' || typeof mimeType !== 'string' || !mimeType.startsWith('image')) {
+    return undefined
+  }
+  if (imageLoader({ src: url, width: BODY_IMAGE_FALLBACK_WIDTH }) === url) return undefined
+
+  // Never offer a width the source cannot fill: the route would return the source size under
+  // a second URL, i.e. the same bytes cached twice.
+  const sourceWidth = positive(width)
+  const fitting = BODY_IMAGE_WIDTHS.filter((w) => !sourceWidth || w <= sourceWidth)
+  const widths = fitting.length > 0 ? fitting : [BODY_IMAGE_WIDTHS[0]]
+  const srcSet = widths.map((w) => `${imageLoader({ src: url, width: w })} ${w}w`).join(', ')
+  const fallbackWidth = Math.min(BODY_IMAGE_FALLBACK_WIDTH, widths[widths.length - 1])
+  const altText = node.fields?.alt || alt
+
+  return (
+    // A plain <img> on purpose: it is the element Payload's converter emitted for these 652
+    // articles (same box, same alignment styling), and the srcset already comes from the
+    // project's image loader — next/image would add a wrapper style and require dimensions
+    // some legacy rows lack.
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      alt={typeof altText === 'string' ? altText : ''}
+      src={imageLoader({ src: url, width: fallbackWidth })}
+      srcSet={srcSet}
+      sizes={BODY_IMAGE_SIZES}
+      width={sourceWidth}
+      height={positive(height)}
+      loading="lazy"
+      decoding="async"
+    />
+  )
 }
 
 /** Every row the block holds, in order, with the per-photo overrides preserved. */
@@ -165,6 +235,18 @@ const baseConverters: JSXConvertersFunction = ({ defaultConverters }) => ({
    * gracefully instead: the rest of the article is unaffected.
    */
   unknown: () => null,
+
+  /**
+   * Photos inside the body, resized (see `bodyImage`). Everything `bodyImage` declines —
+   * non-images, unpopulated relations — still goes to Payload's own converter, so no legacy
+   * upload shape loses the rendering it had.
+   */
+  upload: (args: { node: { value?: unknown; fields?: { alt?: unknown } | null } }) => {
+    const own = bodyImage(args.node)
+    if (own !== undefined) return own
+    const fallback = defaultConverters.upload
+    return typeof fallback === 'function' ? fallback(args as never) : null
+  },
 
   blocks: {
     ...defaultConverters.blocks,

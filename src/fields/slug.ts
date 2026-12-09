@@ -34,6 +34,7 @@ export const RESERVED_ROUTE_SLUGS = [
   'preview',
   'newsletter',
   'healthz',
+  'img',
   'admin',
   'api',
 ] as const
