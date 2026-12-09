@@ -3,6 +3,7 @@ import type { Metadata } from 'next'
 import type { SiteConfig } from '@/lib/queries'
 import type { Media, MagazineIssue, Post } from '@/payload-types'
 import { SITE } from '@/lib/site'
+import { SOCIAL_IMAGE_HEIGHT, SOCIAL_IMAGE_WIDTH, socialImagePath } from '@/lib/image-url'
 import { authorUrl, postUrl } from '@/lib/routes'
 import { embedUrl, youtubeThumbnailUrl } from '@/lib/video'
 
@@ -42,6 +43,41 @@ export function ogImageUrl(
   return `${host}/cdn-cgi/image/width=1200,height=630,fit=cover,format=auto/${source}`
 }
 
+/**
+ * Where Payload serves public media files (article photos, magazine covers). robots.txt
+ * allows it inside the otherwise-disallowed `/api`: every og:image and NewsArticle JSON-LD
+ * image points here, and `Disallow: /api` alone hid every article photo from Googlebot-Image
+ * (no Google Images, no Discover/Top Stories image) and from Twitter's and Facebook's
+ * crawlers. Crawlers apply the longest matching rule, so this Allow wins for media only.
+ */
+export const PUBLIC_MEDIA_PATH = '/api/media/file/'
+
+/**
+ * The link-preview (og:image / twitter:image) form of an absolute image URL: a same-site media
+ * file becomes its 1200×630 `/og-image` JPEG; anything else (a Cloudflare-transformed URL, an
+ * SVG/GIF, an external image) is returned unchanged. JSON-LD keeps the full-size original —
+ * Google wants the largest image for Discover and Top Stories; WhatsApp wants a light one.
+ */
+export function socialImageUrl(image: string | null | undefined): string | undefined {
+  if (!image) return undefined
+  const path = socialImagePath(image)
+  return path ? absoluteUrl(path) : image
+}
+
+/**
+ * Robots directives for every indexable page — the set the WordPress site's Yoast plugin sent
+ * on every article. `max-image-preview:large` is what lets Google show a story with a large
+ * image in Discover and Top Stories (without it Google may only show a thumbnail, which wins
+ * far fewer clicks); `max-snippet:-1` / `max-video-preview:-1` lift the default length limits.
+ */
+export const INDEXABLE_ROBOTS: NonNullable<Metadata['robots']> = {
+  index: true,
+  follow: true,
+  'max-image-preview': 'large',
+  'max-snippet': -1,
+  'max-video-preview': -1,
+}
+
 type BuildMetaArgs = {
   title: string
   description?: string | null
@@ -75,13 +111,16 @@ export function buildMetadata(args: BuildMetaArgs): Metadata {
     canonicalOverride,
   } = args
   const canonical = canonicalOverride || path
-  const images = image ? [{ url: image, width: 1200, height: 630, alt: title }] : undefined
+  const social = socialImageUrl(image)
+  const images = social
+    ? [{ url: social, width: SOCIAL_IMAGE_WIDTH, height: SOCIAL_IMAGE_HEIGHT, alt: title }]
+    : undefined
 
   return {
     title,
     description: description ?? undefined,
     alternates: { canonical },
-    robots: noIndex ? { index: false, follow: false } : undefined,
+    robots: noIndex ? { index: false, follow: false } : INDEXABLE_ROBOTS,
     openGraph: {
       type,
       url: canonical,
@@ -103,7 +142,7 @@ export function buildMetadata(args: BuildMetaArgs): Metadata {
       card: 'summary_large_image',
       title,
       description: description ?? undefined,
-      images: image ? [image] : undefined,
+      images: social ? [social] : undefined,
     },
   }
 }

@@ -57,3 +57,29 @@ export async function resizeImage(
   }
   return { body: data, contentType: 'image/webp', width: info.width }
 }
+
+/** Byte ceiling for a link-preview image: WhatsApp skips the thumbnail above roughly this. */
+export const SOCIAL_IMAGE_MAX_BYTES = 300 * 1024
+
+/** JPEG qualities tried in turn until the preview fits SOCIAL_IMAGE_MAX_BYTES. */
+const SOCIAL_QUALITIES = [82, 72, 62, 52, 42, 32] as const
+
+/**
+ * The `/og-image` variant: exactly `width`×`height` (cover crop, centred on the most salient
+ * region so a portrait keeps its face), EXIF-rotated, flattened onto white (a transparent PNG
+ * would otherwise turn black in JPEG), progressive JPEG — re-encoded at falling quality until
+ * it fits the byte ceiling. Always the declared size, even from a smaller source, because the
+ * og:image:width/height tags promise it.
+ */
+export async function renderSocialImage(input: Buffer, width: number, height: number): Promise<Buffer> {
+  const base = sharp(input, { failOn: 'none', limitInputPixels: MAX_INPUT_PIXELS })
+    .rotate()
+    .resize({ width, height, fit: 'cover', position: sharp.strategy.attention })
+    .flatten({ background: '#ffffff' })
+  let out = Buffer.alloc(0)
+  for (const quality of SOCIAL_QUALITIES) {
+    out = await base.clone().jpeg({ quality, mozjpeg: true, progressive: true }).toBuffer()
+    if (out.length <= SOCIAL_IMAGE_MAX_BYTES) break
+  }
+  return out
+}

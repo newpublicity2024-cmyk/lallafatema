@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
 
+import { legacyWordPressTarget } from '@/lib/legacy-wordpress'
+
 type RedirectMap = Record<string, { to: string; type: number }>
 
 /**
@@ -74,6 +76,10 @@ export function lookupKeys(pathname: string): string[] {
  */
 export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl
+  // Old WordPress sitemap/feed URLs (Yoast's sitemap_index.xml, /feed/ …) — a fixed shape,
+  // so answered before the per-post map is even fetched. See legacy-wordpress.ts.
+  const legacy = legacyWordPressTarget(pathname)
+  if (legacy) return NextResponse.redirect(new URL(legacy, req.url), 301)
   try {
     const res = await fetch(new URL('/redirects-map.json', req.url), {
       next: { revalidate: 300 },
@@ -101,11 +107,12 @@ export async function proxy(req: NextRequest) {
 }
 
 // Skip admin, api, Next internals, the map route itself (avoids a self-fetch loop), and the
-// `/img` resize route — every image on a page requests it, and a proxy invocation per image
-// (to look up a redirect that can never match) would be pure cost. Only the exact segment
-// `img` is skipped: `img(?:/|$)` leaves legacy paths that merely start with "img" redirectable.
+// `/img` and `/og-image` image routes — every image on a page (and every link preview a
+// social network builds) requests them, and a proxy invocation per image (to look up a
+// redirect that can never match) would be pure cost. Only those exact segments are skipped:
+// `img(?:/|$)` leaves legacy paths that merely start with "img" redirectable.
 // Intentionally does NOT exclude paths with extensions — legacy URLs like /old.html
 // must remain redirectable when the Phase 7 WordPress map lands.
 export const config = {
-  matcher: ['/((?!admin|api|_next|redirects-map|img(?:/|$)).*)'],
+  matcher: ['/((?!admin|api|_next|redirects-map|img(?:/|$)|og-image(?:/|$)).*)'],
 }
