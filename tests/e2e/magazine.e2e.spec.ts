@@ -14,6 +14,14 @@ type Batch = { issues: BatchIssue[]; hasMore: boolean }
 const LOAD_MORE = 'عرض المزيد من الأعداد'
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']
 
+/**
+ * The PDF reader's iframe — the issue's PDF is a media file, so its `src` is a media path.
+ * NOT a bare `iframe`: since Google Ad Manager went live (#12) every page also carries ad
+ * creative, reCAPTCHA and partner-pixel iframes, which made "no iframe before the reader
+ * opts in" fail on pages that were behaving correctly.
+ */
+const PDF_VIEWER = 'iframe[src*="/api/media/file/"]'
+
 // Accept-all consent cookie so the banner never overlays the grid or the button.
 test.beforeEach(async ({ context }) => {
   await context.addCookies([{ name: 'lf-consent', value: '1:a=1,ads=1', url: BASE_URL }])
@@ -64,9 +72,9 @@ test.describe('Magazine archive', () => {
     await expect(download).toHaveAttribute('href', /.+/)
 
     // The PDF iframe is absent until the reader opts in.
-    await expect(page.locator('iframe')).toHaveCount(0)
+    await expect(page.locator(PDF_VIEWER)).toHaveCount(0)
     await read.click()
-    const frame = page.locator('iframe')
+    const frame = page.locator(PDF_VIEWER)
     await expect(frame).toBeVisible()
     await expect(frame).toHaveAttribute('src', /.+/)
   })
@@ -152,7 +160,7 @@ test.describe('Magazine archive', () => {
       .toBe(true)
     await expect(page.getByRole('button', { name: 'قراءة العدد' })).toHaveCount(0)
     await expect(page.getByRole('link', { name: 'تحميل PDF' })).toHaveCount(0)
-    await expect(page.locator('iframe')).toHaveCount(0)
+    await expect(page.locator(PDF_VIEWER)).toHaveCount(0)
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/)
 
     const axe = await new AxeBuilder({ page }).withTags(AXE_TAGS).exclude('[data-ad-unit]').analyze()
