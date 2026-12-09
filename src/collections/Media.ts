@@ -1,4 +1,8 @@
-import type { CollectionBeforeValidateHook, CollectionConfig } from 'payload'
+import type {
+  CollectionBeforeChangeHook,
+  CollectionBeforeValidateHook,
+  CollectionConfig,
+} from 'payload'
 import { APIError } from 'payload'
 
 import { anyone, isAdminOrEditor, isAuthenticated } from '../access'
@@ -84,6 +88,48 @@ export const enforceUploadGuard: CollectionBeforeValidateHook = ({ data, operati
   }
 }
 
+/**
+ * Keeps a client upload's stored `filename` equal to the name its file was actually written
+ * under in object storage.
+ *
+ * THE DEFECT. With `clientUploads`, the browser writes the file to Blob FIRST, under its own
+ * name plus the random suffix, and only then creates the document. Payload's
+ * `generateFileData` then runs that name through `sanitize-filename`, which caps the base name
+ * at 255 UTF-8 BYTES (and strips `? : * | " < > \`) and re-appends the extension. For a server
+ * upload that is harmless — the file is written AFTER, under the sanitised name. For a client
+ * upload it is not: the blob already exists under the long name, the document records the
+ * short one, and `/api/media/file/<short name>` answers 404 forever.
+ *
+ * The newsroom names photos after the headline, in Arabic (2 bytes a letter), so ~120
+ * characters is enough. Measured 2026-12-09: media #3288, uploaded 2026-12-04, stored as
+ * 259 bytes "…المقال الثالث-cKhkVBC0XpoJFL6.jpg" while the blob is
+ * "…المقال الثالث-cKhkVBC0XpoJFL6iWwWkUio3IwHAbv.jpg" — a broken image on the live homepage.
+ *
+ * THE FIX. On create, when the file came through the client-upload path (`req.file` then carries
+ * `clientUploadContext`, and `req.file.name` is the blob's own basename — the client handler sets
+ * it from the storage response, and Payload has just fetched the bytes back BY that name), put
+ * that name back. It is unique by construction (`addRandomSuffix`), and the sanitiser's purpose —
+ * a safe name on a local disk — does not apply to object storage. Collection `beforeChange` runs
+ * before the storage plugin's field hook, so the stored `url` is generated from the restored name.
+ * Server uploads (no `clientUploadContext`) are untouched: their file is written under the
+ * sanitised name.
+ */
+export const keepClientUploadFilename: CollectionBeforeChangeHook = ({ data, operation, req }) => {
+  const file = req.file as { name?: unknown; clientUploadContext?: unknown } | undefined
+  if (
+    operation === 'create' &&
+    file?.clientUploadContext &&
+    typeof file.name === 'string' &&
+    file.name.length > 0 &&
+    !file.name.includes('/') &&
+    typeof data?.filename === 'string' &&
+    data.filename !== file.name
+  ) {
+    return { ...data, filename: file.name }
+  }
+  return data
+}
+
 export const Media: CollectionConfig = {
   slug: 'media',
   labels: { singular: 'ملف وسائط', plural: 'مكتبة الوسائط' },
@@ -99,6 +145,7 @@ export const Media: CollectionConfig = {
   },
   hooks: {
     beforeValidate: [enforceUploadGuard],
+    beforeChange: [keepClientUploadFilename],
   },
   upload: {
     // Image resizing is done at Cloudflare's edge (custom next/image loader),
