@@ -18,9 +18,10 @@ export const SOCIAL_LABELS: Record<SocialKey, string> = {
 export const SOCIAL_LINKS: { key: SocialKey; label: string; href: string }[] = [
   { key: 'facebook', label: 'فيسبوك', href: 'https://www.facebook.com/lallafatema.ma' },
   { key: 'instagram', label: 'إنستغرام', href: 'https://www.instagram.com/lallafatema.ma' },
-  { key: 'x', label: 'إكس', href: 'https://x.com/lallafatema' },
-  { key: 'youtube', label: 'يوتيوب', href: 'https://www.youtube.com/@lallafatema' },
-  { key: 'tiktok', label: 'تيك توك', href: 'https://www.tiktok.com/@lallafatema' },
+  { key: 'x', label: 'إكس', href: 'https://x.com/Lallafatema' },
+  // Same channel (UCgJShJYlHW79y-ETvEqTI9w) the homepage video band syncs from.
+  { key: 'youtube', label: 'يوتيوب', href: 'https://www.youtube.com/@LallafatimaNetOfficiel' },
+  { key: 'tiktok', label: 'تيك توك', href: 'https://www.tiktok.com/@lallafatema.officiel' },
 ]
 
 /** NewPub network cross-links (footer). */
